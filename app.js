@@ -327,7 +327,15 @@ async function checkUpdate(force){if(!NATIVE)return;
     if(force)toast(newVer?`新しいバージョン ${newVer.name} があります`:'最新のバージョンです');
   }catch(e){if(force)toast('確認できませんでした。ネット接続を確かめてください')}
   if(view.name==='home')renderHome();if(view.name==='menu')renderMenu()}
-const updBanner=()=>newVer?`<button class="resume row" data-act="getUpdate" style="width:100%;justify-content:space-between;margin:0 0 14px;text-align:left;flex-wrap:nowrap"><span>新しいバージョン <b style="font-weight:500">${esc(newVer.name)}</b> があります<br><span class="mut">押すとダウンロードします。上書きで更新すればデータはそのままです</span></span><span class="chev">${ic(I.chev)}</span></button>`:'';
+let updBusy=false;
+async function doUpdate(){if(updBusy)return;const U=plug('Updater');
+  let ok;try{ok=(await U.canInstall()).value}catch(e){toast('ブラウザでダウンロードします');setTimeout(()=>{location.href=APK_URL},300);return}
+  if(!ok){openSheet('更新の準備',`<p style="margin-top:0">アプリの中から更新するには、最初の1回だけ「この提供元のアプリを許可」をオンにする必要があります。</p><p class="mut">設定画面が開いたらオンにして、戻ってからもう一度「新しいバージョン」を押してください。</p><div class="bfoot"><button class="gbtn" data-act="updBrowser">ブラウザで入れる</button><button class="tbtn" data-act="updPerm">設定を開く</button></div>`);return}
+  updBusy=true;let h=null;try{h=await U.addListener('progress',e=>setSync(`ダウンロード中 ${e.percent}%`))}catch(e){}
+  toast('新しいバージョンをダウンロードしています…');setSync('ダウンロード中…');
+  try{await U.downloadAndInstall({url:APK_URL});setSync('')}catch(e){setSync('');toast('ダウンロードできませんでした。ネット接続を確かめてください')}
+  finally{updBusy=false;try{h&&h.remove()}catch(e){}}}
+const updBanner=()=>newVer?`<button class="resume row" data-act="getUpdate" style="width:100%;justify-content:space-between;margin:0 0 14px;text-align:left;flex-wrap:nowrap"><span>新しいバージョン <b style="font-weight:500">${esc(newVer.name)}</b> があります<br><span class="mut">押すとダウンロードして更新画面を開きます。データはそのままです</span></span><span class="chev">${ic(I.chev)}</span></button>`:'';
 function renderMenu(){const inF=view.from&&view.from.name==='folder';
   app.innerHTML=`<div class="mlist">${inF?mrow('mFolderMove',ic(I.move),'#f0477a','フォルダ移動'):''}</div>
   <div class="mlist">${mrow('export',ic(I.tag),'#f2c230','バックアップ出力（CSV）')}${mrow('import',ic(I.tag),'#5bc0eb','単語データ取り込み（CSV）')}</div>
@@ -582,7 +590,9 @@ document.addEventListener('click',async e=>{
   case 'openFolder':go({name:'folder',id});break;
   case 'menu':go({name:'menu',from:view});break;
   case 'chkUpdate':toast('確認しています…');checkUpdate(true);break;
-  case 'getUpdate':toast('ブラウザでダウンロードが始まります');setTimeout(()=>{location.href=APK_URL},300);break;
+  case 'getUpdate':doUpdate();break;
+  case 'updPerm':{closeSheet();try{await plug('Updater').openInstallSettings()}catch(e){}break}
+  case 'updBrowser':closeSheet();location.href=APK_URL;break;
   case 'xClose':{const bk=view.name==='tset'?{name:'folder',id:view.id}:(view.from||{name:'home'});if(bk.name==='menu')go({name:'home'});else go(bk);break}
   case 'mFolderMove':{const fid=view.from.id;go(view.from);moveDlg(fid);break}
   case 'reviewHome':{const from=view.name==='menu'?view.from:view.from||{name:'home'};go({name:'rhome',from,by:view.by});break}
