@@ -51,7 +51,7 @@ let lib={nodes:[],prefs:{fsort:'custom',range:'all',dir:'fb',mode:'flip',shuffle
 const node=id=>lib.nodes.find(n=>n.id===id);
 const SORTS=[['custom','カスタム順'],['cdesc','作成日降順'],['casc','作成日昇順'],['tdesc','タイトル降順'],['tasc','タイトル昇順']];
 const sortKey=pid=>pid?(node(pid)?.sort||'custom'):(lib.prefs.fsort||'custom');
-function kids(pid){const k=sortKey(pid);const a=lib.nodes.filter(n=>(n.parent||null)===(pid||null));const t=(x,y)=>x.name.localeCompare(y.name,'ja');
+function kids(pid){const k=sortKey(pid);const a=lib.nodes.filter(n=>(n.parent||null)===(pid||null));const t=(x,y)=>x.name.localeCompare(y.name,'ja',{numeric:true,sensitivity:'base'});
   if(k==='cdesc')a.sort((x,y)=>(y.created||0)-(x.created||0));if(k==='casc')a.sort((x,y)=>(x.created||0)-(y.created||0));
   if(k==='tasc')a.sort(t);if(k==='tdesc')a.sort((x,y)=>t(y,x));return a}
 function desc(id){const out=[];const walk=p=>lib.nodes.forEach(n=>{if(n.parent===p){out.push(n);walk(n.id)}});walk(id);return out}
@@ -178,7 +178,7 @@ const ssP=()=>Object.assign({rs:'both',w1:0,w2:0,spd:2,rep:false,rd:true},lib.pr
 const pos={},flip={},shufOrder={};let ss={on:false,tok:0};
 function stopSS(){ss.on=false;ss.tok++;if(canSpeak)ttsStop()}
 function dispList(f){const cs=cards[f.id]||[];let l=cs.filter(c=>(f.fb==='only'?c.s:f.fb==='except'?!c.s:true)&&(f.fm==='mem'?c.m:f.fm==='todo'?!c.m:true));
-  const k=f.csort||'custom';const t=(a,b)=>a.f.localeCompare(b.f,'ja');
+  const k=f.csort||'custom';const t=(a,b)=>a.f.localeCompare(b.f,'ja',{numeric:true,sensitivity:'base'});
   if(k==='shuffle'){const o=shufOrder[f.id]||(shufOrder[f.id]=shuf(cs.map(c=>c.id)));l=l.slice().sort((a,b)=>o.indexOf(a.id)-o.indexOf(b.id))}
   if(k==='cdesc')l=l.slice().sort((a,b)=>(b.t||0)-(a.t||0));if(k==='casc')l=l.slice().sort((a,b)=>(a.t||0)-(b.t||0));
   if(k==='tasc')l=l.slice().sort(t);if(k==='tdesc')l=l.slice().sort((a,b)=>t(b,a));return l}
@@ -503,6 +503,7 @@ async function imParse(){
     else sourceToGroups(await f.text(),name,groups)}
   const tx=$('#imText').value;if(tx.trim())sourceToGroups(tx,'貼り付け',groups);
   imp=groups.filter(g=>g.rows.length);if(!imp.length)return toast('読み込めるカードが見つかりませんでした');
+  imp.sort((x,y)=>x.file&&y.file?x.segs[0].localeCompare(y.segs[0],'ja',{numeric:true,sensitivity:'base'}):0);
   for(const g of imp){
     if(g.file){const ex=lib.nodes.find(x=>(x.parent||'')===base&&x.name===g.segs[0]);
       if(ex){g.dest=ex.id;g.mode='replace'}else{g.dest='new';g.mode='add'}g.np=base;g.nn=g.segs[0];continue}
@@ -644,7 +645,7 @@ document.addEventListener('click',async e=>{
     else if(v==='unstar'){cs.forEach(c=>c.s=0);saveCards(f.id);drawCar();toast('ブックマークをすべて解除しました')}
     else if(v==='fl'||v==='bl')langPick2(v,f[v]||'',l=>{cs.forEach(c=>c[v]=l);f[v]=l;saveCards(f.id);toast('音声言語を変更しました')});
     else if(['del','move','dup'].includes(v))go({name:'select',id:f.id,mode:v,sel:new Set()});
-    else{const k=v.slice(1),t=(a,b)=>a.f.localeCompare(b.f,'ja');cs.sort(k==='cdesc'?(a,b)=>(b.t||0)-(a.t||0):k==='casc'?(a,b)=>(a.t||0)-(b.t||0):k==='tasc'?t:(a,b)=>t(b,a));f.csort='custom';pos[f.id]=0;saveCards(f.id);render();toast('カスタム並び順をリセットしました')}
+    else{const k=v.slice(1),t=(a,b)=>a.f.localeCompare(b.f,'ja',{numeric:true,sensitivity:'base'});cs.sort(k==='cdesc'?(a,b)=>(b.t||0)-(a.t||0):k==='casc'?(a,b)=>(a.t||0)-(b.t||0):k==='tasc'?t:(a,b)=>t(b,a));f.csort='custom';pos[f.id]=0;saveCards(f.id);render();toast('カスタム並び順をリセットしました')}
     break}
   case 'selTog':{const s=view.sel;s.has(id)?s.delete(id):s.add(id);renderSelect();break}
   case 'selAll':{view.sel=new Set(b.dataset.v==='1'?cards[view.id].map(c=>c.id):[]);renderSelect();break}
