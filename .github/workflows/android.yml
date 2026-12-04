@@ -1,0 +1,80 @@
+# 単語帳アプリのAndroid版（APK）を自動で組み立てて、Releasesに置く
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Copy the web app
+        run: |
+          mkdir -p www
+          cp ../index.html ../app.js ../manifest.webmanifest ../icon-192.png ../icon-512.png ../icon-maskable-512.png ../apple-touch-icon.png www/
+
+      - name: Create the Android project
+        run: npx cap add android
+
+      - name: App name, icons, version
+        run: |
+          cp -r res/. android/app/src/main/res/
+          sed -i 's|<string name="app_name">.*</string>|<string name="app_name">単語帳</string>|; s|<string name="title_activity_main">.*</string>|<string name="title_activity_main">単語帳</string>|' android/app/src/main/res/values/strings.xml
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+
+      - name: Sync
+        run: npx cap sync android
+
+      # 毎回同じ鍵で署名するので、新しい版を上書きインストールでき、データも消えない
+      - name: Signing key
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        working-directory: native/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../tango.apk
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: 単語帳 v1.${{ github.run_number }}
+          body: |
+            スマホで tango.apk をダウンロードして開くとインストール（更新）できます。
+            更新してもアプリ内の単語データは消えません。
+          files: native/tango.apk
+          make_latest: true

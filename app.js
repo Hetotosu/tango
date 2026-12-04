@@ -80,8 +80,14 @@ function langOf(s,text){s=String(s||'').toLowerCase();
   if(s)for(const[r,l]of m)if(r.test(s))return l;
   return /[\u3040-\u30ff\u4e00-\u9fff]/.test(text||'')?'ja-JP':'';
 }
-const canSpeak='speechSynthesis' in window;
-function speak(text,lang){if(!canSpeak)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);const l=langOf(lang,text);if(l)u.lang=l;speechSynthesis.speak(u)}catch(e){}}
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+const plug=n=>NATIVE?((window.Capacitor.Plugins&&window.Capacitor.Plugins[n])||window.Capacitor.registerPlugin(n)):null;
+const canSpeak=NATIVE||'speechSynthesis' in window;
+function ttsStop(){try{if(NATIVE)plug('TextToSpeech').stop().catch(()=>{});else speechSynthesis.cancel()}catch(e){}}
+function ttsSpeak(text,lang,rate){const l=langOf(lang,text);
+  if(NATIVE)return plug('TextToSpeech').speak({text,lang:l||'ja-JP',rate:rate||1,pitch:1,volume:1,category:'playback'});
+  return new Promise((res,rej)=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);if(l)u.lang=l;u.rate=rate||1;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){rej(e)}})}
+function speak(text,lang){if(!canSpeak)return;ttsStop();setTimeout(()=>ttsSpeak(text,lang,1).catch(()=>toast('読み上げできませんでした')),NATIVE?60:0)}
 
 /* ---------- CSV ---------- */
 function parseCSV(t){
@@ -170,7 +176,7 @@ const RIB=`<svg viewBox="0 0 28 36" aria-hidden="true"><path d="M0 0h28v36l-14-7
 const SPD=[0.6,0.8,1,1.3,1.6];
 const ssP=()=>Object.assign({rs:'both',w1:0,w2:0,spd:2,rep:false,rd:true},lib.prefs.ss||{});
 const pos={},flip={},shufOrder={};let ss={on:false,tok:0};
-function stopSS(){ss.on=false;ss.tok++;if(canSpeak)try{speechSynthesis.cancel()}catch(e){}}
+function stopSS(){ss.on=false;ss.tok++;if(canSpeak)ttsStop()}
 function dispList(f){const cs=cards[f.id]||[];let l=cs.filter(c=>(f.fb==='only'?c.s:f.fb==='except'?!c.s:true)&&(f.fm==='mem'?c.m:f.fm==='todo'?!c.m:true));
   const k=f.csort||'custom';const t=(a,b)=>a.f.localeCompare(b.f,'ja');
   if(k==='shuffle'){const o=shufOrder[f.id]||(shufOrder[f.id]=shuf(cs.map(c=>c.id)));l=l.slice().sort((a,b)=>o.indexOf(a.id)-o.indexOf(b.id))}
@@ -214,9 +220,8 @@ function drawCar(){
 function gauge(l){const cols=['#00a3a6','#58b368','#f2c230','#e3e7ea','#e3e7ea'];let s='';
   for(let k=0;k<5;k++){const a=-80+k*40;s+=`<rect x="27" y="3" width="8" height="12" rx="2" fill="${k<=l?cols[k]:'#e3e7ea'}" transform="rotate(${a} 31 32)"/>`}
   return `<svg class="gsv" viewBox="0 0 62 40" aria-hidden="true">${s}<g transform="rotate(${-80+l*40} 31 32)"><path d="M29.5 32 31 12l1.5 20z" fill="#222"/></g><circle cx="31" cy="32" r="4" fill="#222"/></svg>`}
-function say(text,lang){return new Promise(res=>{if(!canSpeak||!text)return res();let done=false;const fin=()=>{if(!done){done=true;res()}};
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);const l=langOf(lang,text);if(l)u.lang=l;u.rate=SPD[ssP().spd];u.onend=fin;u.onerror=fin;speechSynthesis.speak(u)}catch(e){fin()}
-  setTimeout(fin,text.length*350/SPD[ssP().spd]+2500)})}
+function say(text,lang){return new Promise(res=>{if(!canSpeak||!text)return res();let done=false;const fin=()=>{if(!done){done=true;res()}};const r=SPD[ssP().spd];
+  ttsStop();ttsSpeak(text,lang,r).then(fin,fin);setTimeout(fin,text.length*350/r+2500)})}
 async function runSS(){const my=++ss.tok;ss.on=true;drawCar();const k0=carCtx().key,vn=view.name;
   const alive=()=>my===ss.tok&&view.name===vn&&carCtx().key===k0;
   while(alive()){const X=carCtx(),list=X.list;if(!list.length)break;const P=ssP(),r=SPD[P.spd];const c=list[pos[k0]||0];
@@ -312,7 +317,7 @@ function renderMenu(){const inF=view.from&&view.from.name==='folder';
   app.innerHTML=`<div class="mlist">${inF?mrow('mFolderMove',ic(I.move),'#f0477a','フォルダ移動'):''}</div>
   <div class="mlist">${mrow('export',ic(I.tag),'#f2c230','バックアップ出力（CSV）')}${mrow('import',ic(I.tag),'#5bc0eb','単語データ取り込み（CSV）')}</div>
   <div class="mlist">${mrow('reviewHome',ic(RCY),'#f0477a','継続復習（忘却曲線対応）')}${inF?mrow('tset',ic(J.test),'var(--acc)','暗記テスト'):''}</div>
-  <p class="mut" style="padding:0 6px">保存先：${APP?'このスマホの中（機種変更や削除の前に「バックアップ出力」でCSVを保存してください）':local?'この端末のブラウザ内':'あなたのアカウント（ほかの人には見えません）'}</p>`}
+  <p class="mut" style="padding:0 6px">保存先：${APP?'このスマホのアプリの中（機種変更やアプリ削除の前に「バックアップ出力」でCSVを保存してください）':local?'この端末のブラウザ内':'あなたのアカウント（ほかの人には見えません）'}</p>`}
 
 /* 継続復習 */
 async function renderReview(){app.innerHTML='<p class="mut">読み込み中…</p>';await loadAll();if(view.name!=='rhome')return;
@@ -460,7 +465,7 @@ async function doExport(){
     for(const c of cs){n++;lines.push((wh?[]:[path]).concat([c.f,c.b,c.c,c.fl,c.bl]).concat(flags?[c.m?1:0,c.s?1:0]:[]).map(cell).join(','))}}
   const t=new Date();sheetCtx.csv=lines.join('\n');
   sheetCtx.fname=(ids.length===1?node(ids[0]).name.replace(/[\\/:*?"<>|]/g,'_'):'単語帳')+`_${t.getFullYear()}${p2(t.getMonth()+1)}${p2(t.getDate())}.csv`;
-  $('#exOut').innerHTML=`<p><b style="font-weight:500">${k}フォルダ・${n}枚</b>をまとめました。</p><div class="bar"><button class="pri" data-act="exCopy">コピー</button>${dl||APP?'<button data-act="exSave">ファイルで保存</button>':''}${APP&&navigator.canShare?'<button data-act="exShare">共有</button>':''}</div><textarea id="exText" readonly rows="8"></textarea>`;
+  $('#exOut').innerHTML=`<p><b style="font-weight:500">${k}フォルダ・${n}枚</b>をまとめました。</p><div class="bar"><button class="pri" data-act="exCopy">コピー</button>${NATIVE?'<button data-act="exNative">保存・共有</button>':(dl||APP?'<button data-act="exSave">ファイルで保存</button>':'')+(APP&&navigator.canShare?'<button data-act="exShare">共有</button>':'')}</div><textarea id="exText" readonly rows="8"></textarea>`;
   $('#exText').value=sheetCtx.csv;
 }
 
@@ -644,6 +649,7 @@ document.addEventListener('click',async e=>{
   case 'exAll':panel.querySelectorAll('[data-en]').forEach(x=>x.checked=b.dataset.v==='1');break;
   case 'doExport':doExport();break;
   case 'exCopy':{try{await navigator.clipboard.writeText(sheetCtx.csv);toast('コピーしました')}catch(err){const t=$('#exText');t.focus();t.select();toast('選択しました。長押しでコピーしてください')}break}
+  case 'exNative':{try{const w=await plug('Filesystem').writeFile({path:sheetCtx.fname,data:'\uFEFF'+sheetCtx.csv,directory:'CACHE',encoding:'utf8'});await plug('Share').share({title:sheetCtx.fname,files:[w.uri],dialogTitle:'CSVの保存先・共有先を選択'})}catch(err){const m=String(err&&err.message||err);if(!/cancel/i.test(m))toast('保存・共有できませんでした')}break}
   case 'exShare':{try{const file=new File([sheetCtx.csv],sheetCtx.fname,{type:'text/csv'});if(navigator.canShare({files:[file]}))await navigator.share({files:[file],title:sheetCtx.fname});else toast('この端末ではファイルを共有できません')}catch(err){if(err&&err.name!=='AbortError')toast('共有できませんでした')}break}
   case 'exSave':{if(!dl){const u=URL.createObjectURL(new Blob(['\uFEFF'+sheetCtx.csv],{type:'text/csv'}));const a2=document.createElement('a');a2.href=u;a2.download=sheetCtx.fname;document.body.appendChild(a2);a2.click();a2.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);toast('保存しました（ダウンロード）');break}
     try{await dl.save({filename:sheetCtx.fname,data:sheetCtx.csv})}catch(err){toast('保存できませんでした。コピーを使ってください')}break}
@@ -687,7 +693,7 @@ async function init(){
   render();
   loadAll().then(()=>{dueCount=lib.nodes.reduce((a,n)=>a+(cards[n.id]||[]).filter(c=>c.r&&!c.m).length,0);if(view.name==='home')renderHome()}).catch(()=>{});
 }
-if(APP){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if(APP&&!NATIVE){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 init();
 }

@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.hetotosu.tango",
+  "appName": "単語帳",
+  "webDir": "www",
+  "android": { "backgroundColor": "#f3f3f3" }
+}
