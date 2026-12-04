@@ -59,7 +59,7 @@ function pathOf(id){const a=[];let n=node(id);while(n){a.unshift(n.name);n=node(
 function stats(id){const all=[node(id),...desc(id)];const n=all.reduce((a,x)=>a+(x.n||0),0),todo=all.reduce((a,x)=>a+(x.todo||0),0),star=all.reduce((a,x)=>a+(x.star||0),0);
   return {sub:all.length-1,n,star,pct:n?Math.round((n-todo)/n*100):0}}
 function newNode(name,parent){const p=node(parent)||{};const n={id:uid(),name:name||'新しいフォルダ',parent:parent||null,created:Date.now(),fl:p.fl||'',bl:p.bl||'',n:0,todo:0,star:0};lib.nodes.push(n);cards[n.id]=[];return n}
-async function loadCards(id){if(!cards[id]){const d=await sget('d-'+id);cards[id]=(d&&d.cards)||[];const b=(node(id)?.created)||Date.now();cards[id].forEach((c,i)=>{if(!c.t)c.t=b+i});if(applyDue(cards[id]))saveCards(id)}return cards[id]}
+async function loadCards(id){if(!cards[id]){const d=await sget('d-'+id);cards[id]=(d&&d.cards)||[];const b=(node(id)?.created)||Date.now();let fx=false;const now=Date.now();cards[id].forEach((c,i)=>{if(!c.t)c.t=b+i;if(c.m&&!(c.h&&c.h.length)){c.h=[now];fx=true}});if(applyDue(cards[id])||fx)saveCards(id)}return cards[id]}
 function saveCards(id){
   const cs=cards[id]||[],n=node(id);
   if(n){n.n=cs.length;n.todo=cs.filter(c=>!isMemStd(c)).length;n.star=cs.filter(c=>c.s).length}
@@ -183,7 +183,7 @@ function dispList(f){const cs=cards[f.id]||[];let l=cs.filter(c=>(f.fb==='only'?
   if(k==='shuffle'){const o=shufOrder[f.id]||(shufOrder[f.id]=shuf(cs.map(c=>c.id)));l=l.slice().sort((a,b)=>o.indexOf(a.id)-o.indexOf(b.id))}
   if(k==='cdesc')l=l.slice().sort((a,b)=>(b.t||0)-(a.t||0));if(k==='casc')l=l.slice().sort((a,b)=>(a.t||0)-(b.t||0));
   if(k==='tasc')l=l.slice().sort(t);if(k==='tdesc')l=l.slice().sort((a,b)=>t(b,a));return l}
-function setMem(c,v){if(v&&!c.m){c.h=(c.h||[]).concat(Date.now());if(c.r)c.rt=Date.now()}c.m=v?1:0}
+function setMem(c,v){if(v&&(!c.m||!(c.h&&c.h.length))){c.h=(c.h||[]).concat(Date.now());if(c.r)c.rt=Date.now()}c.m=v?1:0}
 const ob=(act,icon,label)=>`<button class="ob" data-act="${act}">${ic(icon)}${label}</button>`;
 
 async function renderFolder(){
@@ -569,9 +569,9 @@ async function imApply(){
       const r0=g.rows.find(r=>r.fl||r.bl);if(r0&&!d.n){d.fl=r0.fl;d.bl=r0.bl}}
     else d=node(g.dest);
     if(!d)continue;const cs=await loadCards(d.id);
-    const now=Date.now();const rows=g.rows.map((r,k)=>({id:uid(),...r,t:now+k}));
+    const now=Date.now();const rows=g.rows.map((r,k)=>({id:uid(),...r,t:now+k,h:r.m?[now]:[]}));
     if(g.dest!=='new'&&g.mode==='replace'){const old=new Map(cs.map(c=>[norm(c.f),c]));
-      for(const r of rows){const o=old.get(norm(r.f));if(o){r.h=o.h;r.t=o.t;if(!g.flags){r.m=o.m;r.s=o.s}}}
+      for(const r of rows){const o=old.get(norm(r.f));if(o){if(o.h&&o.h.length)r.h=o.h;r.t=o.t;if(!g.flags){r.m=o.m;r.s=o.s;r.h=o.h&&o.h.length?o.h:(o.m?[now]:[])}}}
       cards[d.id]=rows}
     else cards[d.id]=cs.concat(rows);
     saveCards(d.id);nd++;nc+=rows.length;
