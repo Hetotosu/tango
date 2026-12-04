@@ -140,6 +140,7 @@ function renderTop(){const t=$('#top');const ham=`<button class="ham" data-act="
     t.innerHTML=`<div class="ttl" style="margin-left:4px">${tl}</div><span id="sync"></span>${view.name==='tset'?'<button class="ghost" style="color:var(--acc);font-size:16px" data-act="thist">履歴</button>':''}<button class="ham" data-act="xClose" aria-label="閉じる">${ic(I.close)}</button>`}
   else if(['memset','rcset','ntset','thist','review'].includes(view.name)){const tl={memset:'暗記設定',rcset:'復習サイクル',ntset:'復習通知',thist:'テスト履歴',review:'復習'}[view.name];
     t.innerHTML=`<button class="back" data-act="${view.name==='thist'?'tset':'reviewHome'}" ${view.name==='thist'?`data-id="${view.id}"`:''} aria-label="戻る">${ic(I.back)}</button><div class="ttl">${tl}</div><span id="sync"></span>`}
+  else if(view.name==='result')t.innerHTML=`<div class="ttl" style="margin-left:4px">${esc(node(view.id)?.name||'')}</div><span id="sync"></span><button class="ham" data-act="openFolder" data-id="${view.id}" aria-label="閉じる">${ic(I.close)}</button>`;
   else if(view.name==='hist')t.innerHTML=`<button class="back" data-act="backEdit" aria-label="戻る">${ic(I.back)}</button><div class="ttl">カード暗記履歴</div><span id="sync"></span><button class="ghost" style="color:var(--acc);font-size:16px" data-act="histEdit">${view.edit?'完了':'編集'}</button>`;
   else{const n=node(view.id);const back=view.name==='folder'?(n&&n.parent?`data-act="openFolder" data-id="${n.parent}"`:'data-act="home"'):`data-act="openFolder" data-id="${view.id}"`;
     t.innerHTML=`<button class="back" ${back} aria-label="戻る">${ic(I.back)}</button><div class="ttl">${esc(n?.name||'')}</div><span id="sync"></span>${view.name==='folder'?ham:''}`}}
@@ -403,7 +404,7 @@ function renderStudy(){
   const show=st.revealed||st.picked!=null||st.judged!=null;
   const card=`<div class="icard" data-act="${s.mode==='flip'?'flip':''}">${canSpeak?`<button class="spk" data-act="speak">読み上げ</button>`:''}${s.mode==='flip'&&!show?'<span class="hint">タップでめくる</span>':''}
    <div class="q">${esc(sd.q)}</div>${show?`<div class="a">${esc(sd.a)}</div>${c.c?`<div class="c">${esc(c.c)}</div>`:''}`:''}</div>`;
-  if(s.mode==='flip')body=show?`<div class="ans"><button data-act="judge" data-v="0">まだ</button><button class="pri" data-act="judge" data-v="1">覚えた</button></div>`:`<div class="ans"><button style="grid-column:1/-1" data-act="flip">答えを見る</button></div>`;
+  if(s.mode==='flip')body=show?`<div class="ans3"><button class="g0" data-act="judge" data-v="0">分からない</button><button class="g1" data-act="judge" data-v="1">自信なし</button><button class="g2" data-act="judge" data-v="2">完璧</button></div>`:`<div class="ans"><button style="grid-column:1/-1" data-act="flip">答えを見る</button></div>`;
   if(s.mode==='choice'){
     if(!s.opts[s.i]){const pool=[...new Set(cs.filter(x=>x.id!==c.id).map(x=>sides(x,s).a).filter(a=>a.trim()&&norm(a)!==norm(sd.a)))];s.opts[s.i]=shuf(shuf(pool).slice(0,3).concat(sd.a));save('sessions',sessions)}
     body=`<div class="opts">${s.opts[s.i].map((o,k)=>{let cl='';if(st.picked!=null){if(norm(o)===norm(sd.a))cl='right';else if(k===st.picked)cl='wrong'}return `<button class="${cl}" data-act="pick" data-k="${k}" ${st.picked!=null?'disabled':''}>${esc(o)}</button>`}).join('')}</div>
@@ -417,20 +418,38 @@ function renderStudy(){
   const tf=$('#tf');if(tf){const ti=$('#ti');ti.focus();tf.onsubmit=e=>{e.preventDefault();const v=ti.value;if(!v.trim())return;st.typed=v;
     st.judged=norm(sd.a).split(/\s*[,、;；/／]\s*/).concat(norm(sd.a)).includes(norm(v));renderStudy()}}
 }
-function answer(ok){
+function answer(g){
   const id=view.id,s=sessions[id],c=curCard();
-  if(c){s.res[c.id]=ok?1:0;setMem(c,ok);saveCards(id)}
+  if(c){if(s.mode==='flip')s.res[c.id]=+g;else{s.res[c.id]=g?2:0;setMem(c,!!g);saveCards(id)}}
   s.i++;st={};
   if(s.i>=s.ids.length)return finish(id);
   save('sessions',sessions);renderStudy();const ic2=app.querySelector('.icard');if(ic2)ic2.classList.add('a-next');
 }
-function finish(id){const s=sessions[id];const ok=Object.values(s.res).filter(Boolean).length;lib.th=(lib.th||[]).concat({t:Date.now(),nid:id,ok,n:Object.keys(s.res).length}).slice(-100);save('lib',lib);view={name:'result',id,res:s.res};delete sessions[id];save('sessions',sessions);render()}
+function finish(id){const s=sessions[id];const ok=Object.values(s.res).filter(v=>v===2).length;lib.th=(lib.th||[]).concat({t:Date.now(),nid:id,ok,n:Object.keys(s.res).length}).slice(-100);save('lib',lib);view={name:'result',id,res:s.res,ids:s.ids.filter(x=>x in s.res),dir:s.dir,tab:'all'};delete sessions[id];save('sessions',sessions);render()}
+const GR=[[2,'完璧','#37c85a'],[1,'自信なし','#f5a623'],[0,'分からない','#ff2d55']];
+function pie(cnt,n){const cx=100,cy=100,r=96;let a0=-Math.PI/2,out='',lab='';
+  for(const [g,name,col] of GR){const v=cnt[g];if(!v)continue;const fr=v/n,a1=a0+fr*2*Math.PI;
+    if(fr>=0.9999)out+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}"/>`;
+    else{const x0=cx+r*Math.cos(a0),y0=cy+r*Math.sin(a0),x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1);out+=`<path d="M${cx} ${cy}L${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${fr>0.5?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z" fill="${col}"/>`}
+    const am=(a0+a1)/2,lr=fr>=0.9999?0:(fr>0.25?r*.45:r*.68),lx=cx+lr*Math.cos(am),ly=cy+lr*Math.sin(am)-(fr>=0.9999?20:0);
+    lab+=`<text x="${lx.toFixed(1)}" y="${(ly-4).toFixed(1)}" text-anchor="middle" font-size="15" fill="#fff">${Math.round(fr*100)} %</text><text x="${lx.toFixed(1)}" y="${(ly+15).toFixed(1)}" text-anchor="middle" font-size="15" fill="#fff">${name}</text>`;a0=a1}
+  return `<svg viewBox="0 0 200 200" class="pie" role="img" aria-label="結果の割合">${out}${lab}</svg>`}
 function renderResult(){
-  const {id,res}=view,cs=cards[id]||[];const ids=Object.keys(res);const ok=ids.filter(x=>res[x]).length;const wrong=cs.filter(c=>res[c.id]===0);
-  app.innerHTML=`<p class="mut" style="margin-top:12px">テスト結果</p><div class="score">${ok}<span style="font-size:28px;color:var(--mut)"> / ${ids.length}</span></div>
-  <div class="bar">${wrong.length?`<button class="pri" data-act="retry">間違えた${wrong.length}問をもう一度</button>`:''}<button data-act="openFolder" data-id="${id}">フォルダへ戻る</button></div>
-  ${wrong.length?`<p class="mut" style="margin-top:20px">間違えたカード</p>${wrong.map(c=>`<div class="crow"><div><div class="f">${esc(c.f)}</div><div class="b">${esc(c.b)}</div></div></div>`).join('')}`:'<p>全問正解！</p>'}`;
+  const {id,res}=view,cs=cards[id]||[],ids=view.ids||Object.keys(res),n=ids.length;const by=new Map(cs.map(c=>[c.id,c]));
+  const cnt={0:0,1:0,2:0};ids.forEach(x=>cnt[res[x]]++);const tab=view.tab||'all';
+  const shown=ids.filter(x=>by.has(x)&&(tab==='all'||res[x]===+tab)).map(x=>by.get(x));
+  const s2=c=>view.dir==='bf'?{q:c.b,a:c.f,ql:c.bl}:{q:c.f,a:c.b,ql:c.fl};
+  app.innerHTML=`<div class="rtop">${pie(cnt,n||1)}<p class="rmsg">完璧は${cnt[2]}問でした（${n}問中）</p>
+   <div class="rbtns"><button class="tbtn" data-act="rRetry">再度セルフレビュー</button><button class="tbtn" data-act="rApply">結果を反映</button></div></div>
+  <div class="tabs t4">${[['all','すべて'],['0','分からない'],['1','自信なし'],['2','完璧']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="rTab" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="rcar">${shown.map(c=>{const d=s2(c),g=GR.find(x=>x[0]===res[c.id]);return `<div class="rcard"><div class="rl">質問</div><div class="rbox">${esc(d.q)}${canSpeak?`<button class="rspk" data-act="rSpeak" data-id="${c.id}" aria-label="読み上げ">${ic(J.vol)}</button>`:''}</div>
+    <div class="rl">正しい答え</div><div class="rbox a">${esc(d.a)}${c.c?`<div class="ccom">${esc(c.c)}</div>`:''}</div>
+    <div class="rl">あなたの評価</div><div class="chip" style="background:${g[2]}">${g[1]}</div></div>`}).join('')||'<p class="mut" style="padding:30px 10px">この評価のカードはありません</p>'}</div>`;
 }
+function checkDlg(title,items,okAct){
+  openSheet('',`<p class="cdt">${esc(title)}</p><div class="cbody"><div class="row" style="justify-content:space-between"><button class="ghost lk" data-act="ckAll" data-v="1">すべて選択</button><button class="ghost lk" data-act="ckAll" data-v="0">すべて解除</button></div>
+   ${items.map(([k,l,on])=>`<label class="chk" style="min-height:52px;font-size:16px"><input type="checkbox" data-ck="${k}" ${on?'checked':''}>${l}</label>`).join('')}</div>
+   <div class="bfoot"><button class="gbtn" data-act="close">キャンセル</button><button class="tbtn" data-act="${okAct}">実行</button></div>`)}
 
 /* ---------- ダイアログ ---------- */
 const sheet=$('#sheet'),panel=$('#panel');let sheetCtx={};
@@ -658,11 +677,27 @@ document.addEventListener('click',async e=>{
   case 'pause':save('sessions',sessions);toast('中断しました。続きからいつでも再開できます');go({name:'folder',id:view.id});break;
   case 'flip':if(!st.revealed){st.revealed=true;renderStudy()}break;
   case 'speak':{e.stopPropagation();const s=sessions[view.id],sd=sides(curCard(),s);speak(sd.q,sd.ql);break}
-  case 'judge':answer(b.dataset.v==='1');break;
+  case 'judge':answer(+b.dataset.v);break;
+  case 'rTab':view.tab=b.dataset.v;renderResult();break;
+  case 'rSpeak':{const c=cards[view.id].find(x=>x.id===id);if(c){const d=view.dir==='bf'?[c.b,c.bl]:[c.f,c.fl];speak(d[0],d[1])}break}
+  case 'rRetry':{const cnt={0:0,1:0,2:0};view.ids.forEach(x=>cnt[view.res[x]]++);const it=[[0,'分からないのみ'],[1,'自信なしのみ'],[2,'完璧のみ']].filter(([k])=>cnt[k]).map(([k,l])=>[k,l,k!==2]);
+    checkDlg('もう一度セルフレビューしたいカードの種類を選択してください。（複数選択可）',it,'rRetryOK');break}
+  case 'rRetryOK':{const sel=[...panel.querySelectorAll('[data-ck]:checked')].map(x=>+x.dataset.ck);if(!sel.length){toast('種類を選んでください');break}
+    const ids=view.ids.filter(x=>sel.includes(view.res[x])&&cards[view.id].some(c=>c.id===x));closeSheet();lib.prefs.mode='flip';lib.prefs.dir=view.dir||'fb';startTest(view.id,shuf(ids));break}
+  case 'rApply':{const cnt={0:0,1:0,2:0};view.ids.forEach(x=>cnt[view.res[x]]++);const pv=lib.prefs.rap||{};
+    const it=[['2m','完璧のカードを暗記済みにする',2],['2s','完璧のカードのブックマークを外す',2],['1u','自信なしのカードを未暗記にする',1],['1b','自信なしのカードをブックマークする',1],['0u','分からなかったカードを未暗記にする',0],['0b','分からなかったカードをブックマークする',0]].filter(x=>cnt[x[2]]).map(([k,l])=>[k,l,!!pv[k]]);
+    checkDlg('セルフレビュー結果をカードに反映する内容を選択してください。（複数選択可）',it,'rApplyOK');break}
+  case 'rApplyOK':{const sel={};panel.querySelectorAll('[data-ck]').forEach(x=>sel[x.dataset.ck]=x.checked);lib.prefs.rap=Object.assign(lib.prefs.rap||{},sel);
+    const by=new Map(cards[view.id].map(c=>[c.id,c]));let n=0;
+    for(const x of view.ids){const c=by.get(x);if(!c)continue;const g=view.res[x];
+      if(g===2){if(sel['2m']&&!c.m){setMem(c,true);n++}if(sel['2s']&&c.s){c.s=0;n++}}
+      if(g===1){if(sel['1u']&&c.m){c.m=0;n++}if(sel['1b']&&!c.s){c.s=1;n++}}
+      if(g===0){if(sel['0u']&&c.m){c.m=0;n++}if(sel['0b']&&!c.s){c.s=1;n++}}}
+    saveCards(view.id);closeSheet();toast(n?'結果をカードに反映しました':'変更はありませんでした');break}
+  case 'ckAll':panel.querySelectorAll('[data-ck]').forEach(x=>x.checked=b.dataset.v==='1');break;
   case 'pick':{const s=sessions[view.id];st.picked=+b.dataset.k;st.ok=norm(s.opts[s.i][st.picked])===norm(sides(curCard(),s).a);renderStudy();break}
   case 'override':st.judged=true;renderStudy();break;
   case 'next':answer(sessions[view.id].mode==='choice'?!!st.ok:!!st.judged);break;
-  case 'retry':{const ids=cards[view.id].filter(c=>view.res[c.id]===0).map(c=>c.id);startTest(view.id,shuf(ids));break}
   case 'export':exportDlg();break;
   case 'exAll':panel.querySelectorAll('[data-en]').forEach(x=>x.checked=b.dataset.v==='1');break;
   case 'doExport':doExport();break;
@@ -678,13 +713,16 @@ document.addEventListener('click',async e=>{
   case 'close':closeSheet();break;
   }
 });
-if(APP){history.replaceState({r:1},'');history.pushState({a:1},'');
-  addEventListener('popstate',()=>{
-    if(!sheet.hidden){closeSheet();history.pushState({a:1},'');return}
-    const t=document.querySelector('#top .back')||document.querySelector('#top [data-act=xClose]')||document.querySelector('#top [data-act=openFolder]');
-    if(view.name==='home'&&!view.edit){history.back();return}
-    if(view.name==='home'&&view.edit){view.edit=false;renderHome()}else if(view.name==='study'){save('sessions',sessions);go({name:'folder',id:view.id})}else if(t)t.click();else go({name:'home'});
-    history.pushState({a:1},'')})}
+// 戻る操作：ダイアログを閉じる→ひとつ前の画面へ→ホームならアプリを閉じる
+function goBackApp(){
+  if(!sheet.hidden){closeSheet();return true}
+  if(view.name==='home'){if(view.edit){view.edit=false;renderHome();return true}return false}
+  if(view.name==='study'){save('sessions',sessions);go({name:'folder',id:view.id});return true}
+  const t=document.querySelector('#top .back')||document.querySelector('#top [data-act=xClose]')||document.querySelector('#top [data-act=openFolder]')||document.querySelector('#top [data-act=home]');
+  if(t)t.click();else go({name:'home'});return true}
+if(NATIVE){try{plug('App').addListener('backButton',()=>{if(!goBackApp())plug('App').exitApp()})}catch(e){}}
+else if(APP){history.replaceState({r:1},'');history.pushState({a:1},'');
+  addEventListener('popstate',()=>{if(goBackApp())history.pushState({a:1},'');else history.back()})}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden)closeSheet();
   if(e.key==='Enter'&&e.target.matches('.fcard[role=button]'))e.target.click();
   if(view.name==='study'&&sheet.hidden&&!e.target.closest('input,textarea')){const s=sessions[view.id];if(!s)return;
