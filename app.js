@@ -159,9 +159,9 @@ const bindRename=()=>app.querySelectorAll('[data-rename]').forEach(i=>i.onchange
 const resumeBox=id=>{const s=sessions[id];return s&&node(id)?`<div class="resume row" style="justify-content:space-between;margin:0 0 14px"><div><b style="font-weight:500">中断中のテスト</b><div class="mut">${esc(node(id).name)} ・ ${s.i} / ${s.ids.length}問まで</div></div><button class="pri" data-act="resume" data-id="${esc(id)}">続きから</button></div>`:''};
 
 function renderHome(){
-  const list=folderCards(null,!!view.edit);const dueB=dueCount?`<button class="resume row" data-act="reviewHome" style="width:100%;justify-content:space-between;margin:0 0 14px;text-align:left"><span>復習するカードが <b style="font-weight:500">${dueCount}枚</b> あります</span><span class="chev">${ic(I.chev)}</span></button>`:'';
+  const list=folderCards(null,!!view.edit);const dueB=dueCount?`<button class="resume row" data-act="reviewHome" style="width:100%;justify-content:space-between;margin:0 0 14px;text-align:left;flex-wrap:nowrap"><span>復習するカードが <b style="font-weight:500">${dueCount}枚</b> あります</span><span class="chev">${ic(I.chev)}</span></button>`:'';
   app.innerHTML=`${local&&!APP?'<div class="note" style="margin:0 0 12px">クラウドに接続できないため、この端末のブラウザ内に保存しています。</div>':''}${fabRow(null)}
-  ${dueB}${Object.keys(sessions).map(resumeBox).join('')}${list||'<div class="empty"><p>フォルダがありません。「新規作成」から作るか、右上のメニューから CSV を読み込んでください。</p></div>'}`;
+  ${updBanner()}${dueB}${Object.keys(sessions).map(resumeBox).join('')}${list||'<div class="empty"><p>フォルダがありません。「新規作成」から作るか、右上のメニューから CSV を読み込んでください。</p></div>'}`;
   bindRename();
 }
 const ILL=`<svg viewBox="0 0 140 110" aria-hidden="true"><path d="M8 18a8 8 0 0 1 8-8h40l8 10h60a8 8 0 0 1 8 8v66a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8z" fill="#d8d8d8" stroke="#b9b9b9" stroke-width="5"/><g transform="rotate(28 70 58)"><rect x="44" y="36" width="54" height="40" rx="6" fill="#4a4a4a"/><circle cx="54" cy="46" r="5" fill="#d8d8d8"/><text x="74" y="68" font-size="28" font-weight="700" fill="#fff" text-anchor="middle" font-family="sans-serif">?</text></g></svg>`;
@@ -313,10 +313,25 @@ const RCY='M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A
 const MAIL='M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z';
 
 /* メニュー */
+/* ---------- アプリの更新確認（Android版のみ） ---------- */
+const REL_API='https://api.github.com/repos/Hetotosu/tango/releases/latest',APK_URL='https://github.com/Hetotosu/tango/releases/latest/download/tango.apk';
+let appVer=null,newVer=null;
+async function checkUpdate(force){if(!NATIVE)return;
+  try{if(!appVer){const i=await plug('App').getInfo();appVer={name:i.version,build:+i.build||0}}}catch(e){return}
+  let last=0;try{last=+localStorage.getItem(LS+'updChk')||0}catch(e){}
+  if(!force&&Date.now()-last<3*3600000){try{const c=JSON.parse(localStorage.getItem(LS+'updNew')||'null');if(c&&c.build>appVer.build)newVer=c}catch(e){}return}
+  try{const r=await fetch(REL_API,{headers:{Accept:'application/vnd.github+json'}});if(!r.ok)throw 0;const j=await r.json();
+    const m=/(\d+)\D*$/.exec(j.tag_name||'');const b=m?+m[1]:0;newVer=b>appVer.build?{build:b,name:(j.tag_name||'').replace(/^v/,'')}:null;
+    try{localStorage.setItem(LS+'updChk',String(Date.now()));localStorage.setItem(LS+'updNew',JSON.stringify(newVer))}catch(e){}
+    if(force)toast(newVer?`新しいバージョン ${newVer.name} があります`:'最新のバージョンです');
+  }catch(e){if(force)toast('確認できませんでした。ネット接続を確かめてください')}
+  if(view.name==='home')renderHome();if(view.name==='menu')renderMenu()}
+const updBanner=()=>newVer?`<button class="resume row" data-act="getUpdate" style="width:100%;justify-content:space-between;margin:0 0 14px;text-align:left;flex-wrap:nowrap"><span>新しいバージョン <b style="font-weight:500">${esc(newVer.name)}</b> があります<br><span class="mut">押すとダウンロードします。上書きで更新すればデータはそのままです</span></span><span class="chev">${ic(I.chev)}</span></button>`:'';
 function renderMenu(){const inF=view.from&&view.from.name==='folder';
   app.innerHTML=`<div class="mlist">${inF?mrow('mFolderMove',ic(I.move),'#f0477a','フォルダ移動'):''}</div>
   <div class="mlist">${mrow('export',ic(I.tag),'#f2c230','バックアップ出力（CSV）')}${mrow('import',ic(I.tag),'#5bc0eb','単語データ取り込み（CSV）')}</div>
   <div class="mlist">${mrow('reviewHome',ic(RCY),'#f0477a','継続復習（忘却曲線対応）')}${inF?mrow('tset',ic(J.test),'var(--acc)','暗記テスト'):''}</div>
+  ${NATIVE?`<div class="mlist">${mrow('chkUpdate',ic(RCY),'var(--acc)','アプリの更新を確認',`<span class="mut">${appVer?'v'+esc(appVer.name):''}</span>`)}</div>${updBanner()}`:''}
   <p class="mut" style="padding:0 6px">保存先：${APP?'このスマホのアプリの中（機種変更やアプリ削除の前に「バックアップ出力」でCSVを保存してください）':local?'この端末のブラウザ内':'あなたのアカウント（ほかの人には見えません）'}</p>`}
 
 /* 継続復習 */
@@ -546,6 +561,8 @@ document.addEventListener('click',async e=>{
   case 'home':view.edit=false;go({name:'home'});break;
   case 'openFolder':go({name:'folder',id});break;
   case 'menu':go({name:'menu',from:view});break;
+  case 'chkUpdate':toast('確認しています…');checkUpdate(true);break;
+  case 'getUpdate':toast('ブラウザでダウンロードが始まります');setTimeout(()=>{location.href=APK_URL},300);break;
   case 'xClose':{const bk=view.name==='tset'?{name:'folder',id:view.id}:(view.from||{name:'home'});if(bk.name==='menu')go({name:'home'});else go(bk);break}
   case 'mFolderMove':{const fid=view.from.id;go(view.from);moveDlg(fid);break}
   case 'reviewHome':{const from=view.name==='menu'?view.from:view.from||{name:'home'};go({name:'rhome',from,by:view.by});break}
@@ -691,6 +708,7 @@ async function init(){
     const [l,s]=await Promise.race([Promise.all([sget('lib'),sget('sessions')]),tm]);apply(l,s);
   }catch(e){col=null;local=true;try{apply(JSON.parse(localStorage.getItem(LS+'lib')||'null'),JSON.parse(localStorage.getItem(LS+'sessions')||'null'))}catch(_){}}
   render();
+  checkUpdate(false);
   loadAll().then(()=>{dueCount=lib.nodes.reduce((a,n)=>a+(cards[n.id]||[]).filter(c=>c.r&&!c.m).length,0);if(view.name==='home')renderHome()}).catch(()=>{});
 }
 if(APP&&!NATIVE){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
